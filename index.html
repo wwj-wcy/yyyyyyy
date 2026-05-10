@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>背经每日打卡</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "PingFang SC", "Helvetica Neue", sans-serif;
+        }
+        body {
+            background: #f8f9fa;
+            padding: 20px;
+            max-width: 480px;
+            margin: 0 auto;
+        }
+        h1 {
+            text-align: center;
+            font-size: 28px;
+            color: #333;
+            margin-bottom: 20px;
+        }
+        .stats-card {
+            background: #e9ecef;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+        }
+        .stats-card p {
+            font-size: 18px;
+            color: #495057;
+            margin: 8px 0;
+        }
+        .date-tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .date-tab {
+            flex: 1;
+            padding: 12px 0;
+            border: none;
+            border-radius: 8px;
+            background: #e9ecef;
+            color: #495057;
+            font-size: 18px;
+            cursor: pointer;
+        }
+        .date-tab.active {
+            background: #343a40;
+            color: white;
+        }
+        .input-group {
+            margin-bottom: 15px;
+        }
+        .input-group input {
+            width: 100%;
+            padding: 15px;
+            border: 1px solid #ced4da;
+            border-radius: 8px;
+            font-size: 18px;
+        }
+        .btn {
+            width: 100%;
+            padding: 16px;
+            border: none;
+            border-radius: 8px;
+            font-size: 18px;
+            cursor: pointer;
+            margin-bottom: 12px;
+        }
+        .btn-primary {
+            background: #343a40;
+            color: white;
+        }
+        .btn-primary:disabled {
+            background: #999;
+            cursor: not-allowed;
+        }
+        .btn-secondary {
+            background: #6c757d;
+            color: white;
+        }
+        .section {
+            margin: 25px 0;
+        }
+        .section-title {
+            font-size: 20px;
+            color: #333;
+            margin-bottom: 12px;
+            border-left: 4px solid #333;
+            padding-left: 10px;
+        }
+        .record-box {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            min-height: 80px;
+        }
+        .record-box p {
+            color: #6c757d;
+            text-align: center;
+            padding: 20px 0;
+        }
+        .unchecked-list {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+        }
+        .unchecked-list div {
+            padding: 8px 0;
+            border-bottom: 1px solid #eee;
+            font-size: 18px;
+            color: #333;
+        }
+        .unchecked-list div:last-child {
+            border-bottom: none;
+        }
+        .tip {
+            color: red;
+            text-align: center;
+            margin: 10px 0;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <h1>背经每日打卡</h1>
+
+    <div class="stats-card">
+        <p>总需打卡人数：18人</p>
+        <p id="checkedCount">当日已打卡：0人</p>
+        <p id="uncheckedCount">当日未打卡：18人</p>
+    </div>
+
+    <div class="date-tabs">
+        <button class="date-tab active" data-day="today">今天</button>
+        <button class="date-tab" data-day="yesterday">昨天</button>
+        <button class="date-tab" data-day="dayBefore">前天</button>
+        <button class="date-tab" data-day="threeDaysAgo">3天前</button>
+    </div>
+
+    <div class="tip" id="timeTip">已过凌晨12点，今日正常打卡已截止，请使用补签</div>
+
+    <div class="input-group">
+        <input type="text" id="nameInput" placeholder="请输入姓名">
+    </div>
+    <div class="input-group">
+        <input type="text" id="bookInput" placeholder="经文名称（可不填）">
+    </div>
+    <div class="input-group">
+        <input type="text" id="chapterInput" placeholder="请输入读到章节">
+    </div>
+
+    <button class="btn btn-primary" id="submitBtn">今日正常打卡</button>
+    <button class="btn btn-secondary" id="signBtn">补签过往日期</button>
+
+    <div class="section">
+        <div class="section-title">对应日期打卡记录</div>
+        <div class="record-box" id="recordList">
+            <p>暂无打卡记录</p>
+        </div>
+    </div>
+
+    <div class="section">
+        <div class="section-title">所有补签记录</div>
+        <div class="record-box" id="signList">
+            <p>暂无任何补签记录</p>
+        </div>
+    </div>
+
+    <div class="section">
+        <div class="section-title">对应日期未打卡人员</div>
+        <div class="unchecked-list" id="uncheckedList">
+        </div>
+    </div>
+
+    <script>
+        // 18人固定名单
+        const allMembers = [
+            "吴淑文","李晨星","杜国鹏","赵恩琳",
+            "孙龙昊","陈媛煜","余乃斌","张梦涵",
+            "李雯璐","李芳","刘琛","缪梓烨",
+            "家恩","范大宇","李宇乐","zhu",
+            "张瀚","王文俊"
+        ];
+
+        let currentDay = 'today';
+        let records = JSON.parse(localStorage.getItem('bkjRecords')) || {};
+        let signRecords = JSON.parse(localStorage.getItem('bkjSignRecords')) || [];
+
+        // 判断是否过凌晨0点
+        function isOverMidnight(){
+            let now = new Date();
+            return now.getHours() === 0;
+        }
+
+        // 获取日期标识
+        function getDateKey(dayType) {
+            const now = new Date();
+            switch(dayType) {
+                case 'today':
+                    return now.toISOString().split('T')[0];
+                case 'yesterday':
+                    now.setDate(now.getDate() - 1);
+                    return now.toISOString().split('T')[0];
+                case 'dayBefore':
+                    now.setDate(now.getDate() - 2);
+                    return now.toISOString().split('T')[0];
+                case 'threeDaysAgo':
+                    now.setDate(now.getDate() - 3);
+                    return now.toISOString().split('T')[0];
+            }
+        }
+
+        // 更新统计
+        function updateStats() {
+            const todayKey = getDateKey('today');
+            const todayRecords = records[todayKey] || [];
+            document.getElementById('checkedCount').textContent = `当日已打卡：${todayRecords.length}人`;
+            document.getElementById('uncheckedCount').textContent = `当日未打卡：${allMembers.length - todayRecords.length}人`;
+        }
+
+        // 渲染打卡记录
+        function renderRecords() {
+            const key = getDateKey(currentDay);
+            const dayRecords = records[key] || [];
+            const list = document.getElementById('recordList');
+            if (dayRecords.length === 0) {
+                list.innerHTML = '<p>暂无打卡记录</p>';
+                return;
+            }
+            list.innerHTML = '';
+            dayRecords.forEach(record => {
+                let item = document.createElement('div');
+                item.style.padding = '10px 0';
+                item.style.borderBottom = '1px solid #eee';
+                item.innerHTML = `
+                    <strong>${record.name}</strong>
+                    <p style="margin:5px 0;color:#666;">经文：${record.book||'无'}</p>
+                    <p style="margin:5px 0;color:#666;">章节：${record.chapter}</p>
+                `;
+                list.appendChild(item);
+            });
+        }
+
+        // 渲染未打卡人员
+        function renderUncheckedList() {
+            const key = getDateKey(currentDay);
+            const dayRecords = records[key] || [];
+            const checkedNames = dayRecords.map(r => r.name);
+            const uncheckedNames = allMembers.filter(name => !checkedNames.includes(name));
+            const list = document.getElementById('uncheckedList');
+            list.innerHTML = '';
+            uncheckedNames.forEach(name => {
+                let item = document.createElement('div');
+                item.textContent = name;
+                list.appendChild(item);
+            });
+        }
+
+        // 渲染补签记录
+        function renderSignRecords() {
+            const list = document.getElementById('signList');
+            if (signRecords.length === 0) {
+                list.innerHTML = '<p>暂无任何补签记录</p>';
+                return;
+            }
+            list.innerHTML = '';
+            signRecords.forEach(record => {
+                let item = document.createElement('div');
+                item.style.padding = '10px 0';
+                item.style.borderBottom = '1px solid #eee';
+                item.innerHTML = `
+                    <strong>${record.name}</strong>
+                    <p style="margin:5px 0;color:#666;">补签日期：${record.date}</p>
+                    <p style="margin:5px 0;color:#666;">章节：${record.chapter}</p>
+                `;
+                list.appendChild(item);
+            });
+        }
+
+        // 时间限制处理
+        function checkTimeLimit(){
+            let btn = document.getElementById('submitBtn');
+            let tip = document.getElementById('timeTip');
+            if(isOverMidnight()){
+                btn.disabled = true;
+                tip.style.display = 'block';
+            }else{
+                btn.disabled = false;
+                tip.style.display = 'none';
+            }
+        }
+
+        // 切换日期
+        document.querySelectorAll('.date-tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                document.querySelectorAll('.date-tab').forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
+                currentDay = tab.dataset.day;
+                renderRecords();
+                renderUncheckedList();
+            });
+        });
+
+        // 正常打卡
+        document.getElementById('submitBtn').addEventListener('click', () => {
+            if(isOverMidnight()){
+                alert('已过凌晨12点，今日正常打卡已截止，请使用补签功能！');
+                return;
+            }
+            const name = document.getElementById('nameInput').value.trim();
+            const book = document.getElementById('bookInput').value.trim();
+            const chapter = document.getElementById('chapterInput').value.trim();
+            if (!name || !chapter) {
+                alert('请填写姓名和章节！');
+                return;
+            }
+            if (!allMembers.includes(name)) {
+                alert('姓名不在打卡名单中，请确认！');
+                return;
+            }
+            const todayKey = getDateKey('today');
+            if (!records[todayKey]) records[todayKey] = [];
+            if (records[todayKey].some(r => r.name === name)) {
+                alert('今天已经打卡过啦！');
+                return;
+            }
+            records[todayKey].push({ name, book, chapter, time: new Date().toLocaleString() });
+            localStorage.setItem('bkjRecords', JSON.stringify(records));
+            document.getElementById('nameInput').value = '';
+            document.getElementById('bookInput').value = '';
+            document.getElementById('chapterInput').value = '';
+            updateStats();
+            renderRecords();
+            renderUncheckedList();
+            alert('打卡成功！');
+        });
+
+        // 补签
+        document.getElementById('signBtn').addEventListener('click', () => {
+            const name = prompt('请输入姓名：');
+            const date = prompt('补签日期(格式:2025-01-01)：');
+            const chapter = prompt('请输入读到章节：');
+            if (!name || !date || !chapter) {
+                alert('信息不全，补签失败！');
+                return;
+            }
+            signRecords.push({ name, date, chapter, time: new Date().toLocaleString() });
+            localStorage.setItem('bkjSignRecords', JSON.stringify(signRecords));
+            renderSignRecords();
+            alert('补签成功！');
+        });
+
+        // 初始化
+        checkTimeLimit();
+        updateStats();
+        renderRecords();
+        renderUncheckedList();
+        renderSignRecords();
+    </script>
+</body>
+</html>
+
+        
